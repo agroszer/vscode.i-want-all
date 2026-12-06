@@ -159,4 +159,34 @@ suite("Monitor Tests", function () {
     assert.equal(range.end.line, 0);
     assert.equal(range.end.character, 11);
   });
+
+  test("Does not overlap clipboard reads while one is in flight", async function () {
+    let resolveRead!: (value: string) => void;
+    const pendingRead = new Promise<string>(resolve => {
+      resolveRead = resolve;
+    });
+
+    const readTextStub = sandbox
+      .stub(monitor.clipboard, "readText")
+      .onFirstCall()
+      .returns(pendingRead)
+      .onSecondCall()
+      .resolves("after resolve");
+
+    monitor.checkInterval = 100;
+    const firstCheck = monitor.checkChangeText();
+
+    // Multiple interval ticks and a focus event while the first read is pending
+    await sleep(350);
+    const focusPromise = setWindowsFocus(true);
+
+    assert.equal(readTextStub.callCount, 1);
+
+    resolveRead("delayed value");
+    await firstCheck;
+    await focusPromise;
+
+    await monitor.checkChangeText();
+    assert.equal(readTextStub.callCount, 2);
+  });
 });

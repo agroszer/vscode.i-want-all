@@ -23,6 +23,8 @@ export class Monitor implements vscode.Disposable {
 
   protected _timer: NodeJS.Timer | undefined;
 
+  protected _readInFlight: Promise<string> | undefined;
+
   public maxClipboardSize: number = 1000000;
 
   protected _checkInterval: number = 500;
@@ -76,12 +78,24 @@ export class Monitor implements vscode.Disposable {
     );
   }
 
-  protected async readText(): Promise<string> {
-    const text = await this.clipboard.readText();
-    if (text.length > this.maxClipboardSize) {
-      return "";
+  protected readText(): Promise<string> {
+    if (this._readInFlight) {
+      return this._readInFlight;
     }
-    return text;
+
+    this._readInFlight = (async () => {
+      try {
+        const text = await this.clipboard.readText();
+        if (text.length > this.maxClipboardSize) {
+          return "";
+        }
+        return text;
+      } finally {
+        this._readInFlight = undefined;
+      }
+    })();
+
+    return this._readInFlight;
   }
 
   protected async onDidChangeWindowState(state: vscode.WindowState) {
@@ -96,6 +110,11 @@ export class Monitor implements vscode.Disposable {
   public async checkChangeText() {
     // Don't check the clipboard when windows is not focused
     if (this.onlyWindowFocused && !this._windowFocused) {
+      return;
+    }
+
+    // Skip polling while a previous clipboard read is still in flight
+    if (this._readInFlight) {
       return;
     }
 
