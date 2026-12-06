@@ -23,13 +23,15 @@ new_version="v$new_version_no_v"
 echo "New version is $new_version"
 
 # Bump version in package.json and package-lock.json
-npm version --no-git-tag-version "$new_version_no_v"
+npm version --no-git-tag-version --allow-same-version "$new_version_no_v"
 
 # Add changes to git
 git add package.json package-lock.json
 
-# Commit
-git commit -m "chore(release): $new_version"
+# Commit if there are staged changes
+if ! git diff --cached --quiet; then
+  git commit -m "chore(release): $new_version"
+fi
 
 # Add a new tag
 git tag "$new_version"
